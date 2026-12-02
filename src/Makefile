@@ -9,7 +9,9 @@ CFLAGS = -m32 -ffreestanding -O2 -Wall -Wextra -nostdinc -fno-builtin \
 ASFLAGS = --32
 LDFLAGS = -m elf_i386
 
-OBJS = boot.o kernel.o serial.o string.o
+OBJS = boot.o interrupts.o context_switch.o kernel.o serial.o string.o \
+       kprintf.o gdt.o idt.o timer.o memory.o process.o scheduler.o \
+       ipc.o shell.o demo.o
 
 all: kernel.elf
 
