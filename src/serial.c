@@ -58,3 +58,7 @@ char serial_getc(void) {
     while (!serial_received());
     return inb(COM1);
 }
+
+int serial_has_char(void) {
+    return serial_received() ? 1 : 0;
+}
