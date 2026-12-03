@@ -1,0 +1,77 @@
+/* scheduler.c - Scheduler
+ *
+ * POLICY: preemptive priority scheduling.
+ *   - The READY process with the highest eff_priority runs.
+ *   - Equal priority: round robin (search starts after the current process).
+ *   - A process runs for at most time_quantum ticks, then the scheduler runs again.
+ *   - AGING: every AGING_INTERVAL ticks each READY process gets eff_priority + 1,
+ *     so a low-priority process cannot wait forever. When a process is picked,
+ *     its eff_priority goes back to its base priority.
+ */
+#include "scheduler.h"
+#include "process.h"
+#include "interrupts.h"
+#include "config.h"
+
+static int time_quantum = DEFAULT_QUANTUM;   /* configurable (shell: quantum N) */
+static int quantum_left = DEFAULT_QUANTUM;   /* ticks left for the current proc */
+
+/* ===================== Context switch (Member 3) ===================== */
+
+/* Every new process starts here (context_switch 'returns' into it). */
+static void process_start(void) {
+    /* interrupts are already ON: context_switch popped EFLAGS = 0x202 */
+    proc_table[current_pid].entry();   /* run the process's code       */
+    process_exit();                    /* it returned: terminate it    */
+}
+
+/* Build a stack that looks as if the process had called context_switch().
+   When context_switch() switches to it, it pops these values and 'ret'
+   jumps to process_start().
+
+        stack_top -> | 0              |  fake return address of process_start
+                     | process_start  |  popped by 'ret'
+                     | 0              |  ebp
+                     | 0              |  ebx
+                     | 0              |  esi
+                     | 0              |  edi
+         new esp  -> | 0x202          |  EFLAGS (IF = 1: interrupts on)       */
+uint32_t context_init_stack(uint8_t* stack_top) {
+    uint32_t* sp = (uint32_t*)stack_top;
+    *(--sp) = 0;
+    *(--sp) = (uint32_t)process_start;
+    *(--sp) = 0;      /* ebp */
+    *(--sp) = 0;      /* ebx */
+    *(--sp) = 0;      /* esi */
+    *(--sp) = 0;      /* edi */
+    *(--sp) = 0x202;  /* EFLAGS */
+    return (uint32_t)sp;
+}
+
+/* Choose the next process and switch to it. Interrupts MUST be off. */
+void resched(void) {
+    int old_pid = current_pid;
+    int next    = pick_next();
+    pcb_t* old_p  = &proc_table[old_pid];
+    pcb_t* next_p = &proc_table[next];
+
+    quantum_left = time_quantum;               /* fresh time slice            */
+    next_p->eff_priority = next_p->priority;   /* aging: reset when picked    */
+
+    if (next == old_pid) return;               /* same process keeps running  */
+
+    if (old_p->state == PR_CURRENT)            /* preempted or yielded,       */
+        process_set_state(old_pid, PR_READY);  /* (not sleeping/blocked/dead) */
+    process_set_state(next, PR_CURRENT);
+    current_pid = next;
+
+    context_switch(&old_p->esp, next_p->esp);
+    /* We get here only when the scheduler picks old_pid again later. */
+}
+
+void yield(void) {
+    uint32_t flags = irq_disable();
+    resched();
+    irq_restore(flags);
+}
+
