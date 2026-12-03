@@ -13,8 +13,10 @@
 #include "interrupts.h"
 #include "config.h"
 
+static volatile uint32_t ticks = 0;          /* timer ticks since boot          */
 static int time_quantum = DEFAULT_QUANTUM;   /* configurable (shell: quantum N) */
 static int quantum_left = DEFAULT_QUANTUM;   /* ticks left for the current proc */
+static int aging_on     = 1;
 
 /* ===================== Context switch (Member 3) ===================== */
 
@@ -75,3 +77,72 @@ void yield(void) {
     irq_restore(flags);
 }
 
+/* ===================== Policy (Member 5) ===================== */
+
+void scheduler_init(void) {
+    ticks        = 0;
+    time_quantum = DEFAULT_QUANTUM;
+    quantum_left = DEFAULT_QUANTUM;
+    aging_on     = 1;
+}
+
+/* Highest eff_priority wins. We look at pids in the order
+   current+1, current+2, ..., current, so among equal priorities the one
+   right after the current process wins: that is round robin.
+   The current process (CURRENT) competes too; it is checked last.        */
+int pick_next(void) {
+    int best = -1, i;
+    for (i = 1; i <= MAX_PROCS; i++) {
+        int pid = (current_pid + i) % MAX_PROCS;
+        proc_state_t s = proc_table[pid].state;
+        if (s == PR_READY || (pid == current_pid && s == PR_CURRENT)) {
+            if (best == -1 || proc_table[pid].eff_priority > proc_table[best].eff_priority)
+                best = pid;
+        }
+    }
+    if (best == -1) best = 0;   /* cannot happen: pid 0 is always READY or CURRENT */
+    return best;
+}
+
+/* Runs inside the timer interrupt, 100 times a second, interrupts off. */
+void scheduler_tick(void) {
+    int i;
+    ticks++;
+    proc_table[current_pid].cpu_ticks++;
+
+    /* 1. wake up sleepers whose time has come */
+    for (i = 0; i < MAX_PROCS; i++)
+        if (proc_table[i].state == PR_SLEEPING && ticks >= proc_table[i].wake_tick)
+            process_set_state(i, PR_READY);
+
+    /* 2. aging: waiting processes slowly gain priority */
+    if (aging_on && ticks % AGING_INTERVAL == 0)
+        for (i = 0; i < MAX_PROCS; i++)
+            if (proc_table[i].state == PR_READY && proc_table[i].eff_priority < MAX_EFF_PRIORITY)
+                proc_table[i].eff_priority++;
+
+    /* 3. time quantum used up? then pick again */
+    quantum_left--;
+    if (quantum_left <= 0)
+        resched();
+}
+
+void sleep(uint32_t n) {
+    uint32_t flags = irq_disable();
+    if (current_pid != 0 && n > 0) {         /* the null process must never sleep */
+        proc_table[current_pid].wake_tick = ticks + n;
+        process_set_state(current_pid, PR_SLEEPING);
+        resched();
+    }
+    irq_restore(flags);
+}
+
+uint32_t get_ticks(void)          { return ticks; }
+int      get_time_quantum(void)   { return time_quantum; }
+void     set_aging(int on)        { aging_on = on; }
+int      get_aging(void)          { return aging_on; }
+
+void set_time_quantum(int n) {
+    if (n < 1) n = 1;
+    time_quantum = n;
+}
