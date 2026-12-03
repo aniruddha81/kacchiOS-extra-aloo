@@ -68,3 +68,42 @@ int process_set_state(int pid, proc_state_t new_state) {
 
 void process_set_trace(int on) { trace_on = on; }
 
+/* ---------- creation ---------- */
+
+int process_create(const char* name, void (*entry)(void), int priority) {
+    uint32_t flags = irq_disable();
+    int pid = -1, i;
+    uint8_t* stack;
+    pcb_t* p;
+
+    process_reap();                                  /* free stacks of dead processes first */
+
+    for (i = 1; i < MAX_PROCS; i++) {                /* slot 0 is the null process */
+        if (proc_table[i].state == PR_FREE || proc_table[i].state == PR_TERMINATED) {
+            pid = i;
+            break;
+        }
+    }
+    if (pid == -1) { irq_restore(flags); return -1; }        /* table full */
+
+    stack = stack_alloc();
+    if (stack == NULL) { irq_restore(flags); return -1; }    /* no stack slot */
+
+    if (priority < MIN_PRIORITY) priority = MIN_PRIORITY;
+    if (priority > MAX_PRIORITY) priority = MAX_PRIORITY;
+
+    p = &proc_table[pid];
+    memset(p, 0, sizeof(pcb_t));                     /* state becomes PR_FREE */
+    p->pid          = pid;
+    strncpy(p->name, name, PROC_NAME_LEN);
+    p->priority     = priority;
+    p->eff_priority = priority;
+    p->stack_base   = stack;
+    p->entry        = entry;
+    p->esp          = context_init_stack(stack + STACK_SIZE);  /* fake saved context */
+
+    process_set_state(pid, PR_READY);                /* FREE -> READY */
+    irq_restore(flags);
+    return pid;
+}
+
