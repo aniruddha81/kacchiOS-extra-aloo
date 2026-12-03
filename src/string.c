@@ -22,3 +22,39 @@ char* strcpy(char* dest, const char* src) {
     while ((*dest++ = *src++));
     return original_dest;
 }
+void* memset(void* dest, int value, size_t count) {
+    uint8_t* d = (uint8_t*)dest;
+    while (count--) *d++ = (uint8_t)value;
+    return dest;
+}
+
+void* memcpy(void* dest, const void* src, size_t count) {
+    uint8_t* d = (uint8_t*)dest;
+    const uint8_t* s = (const uint8_t*)src;
+    while (count--) *d++ = *s++;
+    return dest;
+}
+
+void* memmove(void* dest, const void* src, size_t count) {
+    uint8_t* d = (uint8_t*)dest;
+    const uint8_t* s = (const uint8_t*)src;
+    if (d < s) {
+        while (count--) *d++ = *s++;
+    } else {
+        d += count;
+        s += count;
+        while (count--) *--d = *--s;
+    }
+    return dest;
+}
+
+int memcmp(const void* a, const void* b, size_t count) {
+    const uint8_t* x = (const uint8_t*)a;
+    const uint8_t* y = (const uint8_t*)b;
+    while (count--) {
+        if (*x != *y) return *x - *y;
+        x++;
+        y++;
+    }
+    return 0;
+}
