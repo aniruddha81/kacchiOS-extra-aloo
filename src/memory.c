@@ -1,0 +1,70 @@
+/* memory.c - Memory manager
+ *
+ * Memory map (addresses grow downwards in this picture):
+ *
+ *   1 MB           kernel code, data, bss (includes pid 0's 16 KB boot stack)
+ *   __kernel_end   STACK AREA: MAX_PROCS slots x STACK_SIZE bytes
+ *                  HEAP AREA:  HEAP_SIZE bytes, managed as a list of blocks
+ */
+#include "memory.h"
+#include "process.h"
+#include "interrupts.h"
+#include "kprintf.h"
+
+extern uint8_t __kernel_end[];          /* set by link.ld: first free byte after the kernel */
+
+/* ---------- stacks ---------- */
+static uint8_t* stack_area;              /* start of the stack slots */
+static int      stack_used[MAX_PROCS];   /* 1 = slot in use, 0 = free */
+
+/* ---------- heap ---------- */
+typedef struct block {
+    uint32_t      size;     /* bytes the user can use (header not included) */
+    int           free;     /* 1 = free, 0 = allocated                      */
+    int           owner;    /* pid that allocated it, -1 if free            */
+    struct block* next;     /* next block in memory, NULL = last block      */
+} block_t;                  /* 16 bytes                                     */
+
+#define HEADER_SIZE  sizeof(block_t)
+#define MIN_SPLIT    16     /* only split if the leftover piece holds at least 16 bytes */
+
+static uint8_t* heap_area;
+static block_t* heap_head;              /* first block */
+
+void memory_init(void) {
+    int i;
+    stack_area = __kernel_end;                          /* already 4 KB aligned */
+    for (i = 0; i < MAX_PROCS; i++) stack_used[i] = 0;
+
+    heap_area = stack_area + MAX_PROCS * STACK_SIZE;
+    heap_head = (block_t*)heap_area;                    /* one big free block */
+    heap_head->size  = HEAP_SIZE - HEADER_SIZE;
+    heap_head->free  = 1;
+    heap_head->owner = -1;
+    heap_head->next  = NULL;
+}
+
+/* ===== Stack allocation ===== */
+
+void* stack_alloc(void) {
+    uint32_t flags = irq_disable();
+    int i;
+    for (i = 0; i < MAX_PROCS; i++) {
+        if (!stack_used[i]) {
+            stack_used[i] = 1;
+            irq_restore(flags);
+            return stack_area + i * STACK_SIZE;
+        }
+    }
+    irq_restore(flags);
+    return NULL;                                        /* all slots taken */
+}
+
+void stack_free(void* base) {
+    int i;
+    if (base == NULL) return;
+    i = ((uint8_t*)base - stack_area) / STACK_SIZE;
+    if (i < 0 || i >= MAX_PROCS) return;                /* not one of ours */
+    stack_used[i] = 0;
+}
+
