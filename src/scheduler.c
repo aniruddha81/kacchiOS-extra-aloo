@@ -127,3 +127,22 @@ void scheduler_tick(void) {
         resched();
 }
 
+void sleep(uint32_t n) {
+    uint32_t flags = irq_disable();
+    if (current_pid != 0 && n > 0) {         /* the null process must never sleep */
+        proc_table[current_pid].wake_tick = ticks + n;
+        process_set_state(current_pid, PR_SLEEPING);
+        resched();
+    }
+    irq_restore(flags);
+}
+
+uint32_t get_ticks(void)          { return ticks; }
+int      get_time_quantum(void)   { return time_quantum; }
+void     set_aging(int on)        { aging_on = on; }
+int      get_aging(void)          { return aging_on; }
+
+void set_time_quantum(int n) {
+    if (n < 1) n = 1;
+    time_quantum = n;
+}
