@@ -1,62 +1,32 @@
-/* kernel.c - Main kernel with null process */
+/* kernel.c - boots the system, then becomes the null process (pid 0) */
 #include "types.h"
+#include "config.h"
 #include "serial.h"
-#include "string.h"
-
-#define MAX_INPUT 128
+#include "kprintf.h"
+#include "interrupts.h"
+#include "gdt.h"
+#include "idt.h"
+#include "timer.h"
+#include "memory.h"
+#include "process.h"
+#include "scheduler.h"
+#include "shell.h"
 
 void kmain(void) {
-    char input[MAX_INPUT];
-    int pos = 0;
-    
-    /* Initialize hardware */
     serial_init();
-    
-    /* Print welcome message */
-    serial_puts("\n");
-    serial_puts("========================================\n");
-    serial_puts("    kacchiOS - Minimal Baremetal OS\n");
-    serial_puts("========================================\n");
-    serial_puts("Hello from kacchiOS!\n");
-    serial_puts("Running null process...\n\n");
-    
-    /* Main loop - the "null process" */
-    while (1) {
-        serial_puts("kacchiOS> ");
-        pos = 0;
-        
-        /* Read input line */
-        while (1) {
-            char c = serial_getc();
-            
-            /* Handle Enter key */
-            if (c == '\r' || c == '\n') {
-                input[pos] = '\0';
-                serial_puts("\n");
-                break;
-            }
-            /* Handle Backspace */
-            else if ((c == '\b' || c == 0x7F) && pos > 0) {
-                pos--;
-                serial_puts("\b \b");  /* Erase character on screen */
-            }
-            /* Handle normal characters */
-            else if (c >= 32 && c < 127 && pos < MAX_INPUT - 1) {
-                input[pos++] = c;
-                serial_putc(c);  /* Echo character */
-            }
-        }
-        
-        /* Echo back the input */
-        if (pos > 0) {
-            serial_puts("You typed: ");
-            serial_puts(input);
-            serial_puts("\n");
-        }
-    }
-    
-    /* Should never reach here */
-    for (;;) {
-        __asm__ volatile ("hlt");
-    }
+    kprintf("\n========================================\n");
+    kprintf("    kacchiOS - Minimal Baremetal OS\n");
+    kprintf("========================================\n");
+
+    gdt_init();         kprintf("[ok] GDT\n");
+    idt_init();         kprintf("[ok] IDT\n");
+    pic_init();         kprintf("[ok] PIC\n");
+    memory_init();      kprintf("[ok] memory manager\n");
+    process_init();     kprintf("[ok] process table (pid 0 = null process)\n");
+    scheduler_init();   kprintf("[ok] scheduler, quantum %d ticks\n", DEFAULT_QUANTUM);
+    timer_init(TIMER_HZ); kprintf("[ok] timer %d Hz\n", TIMER_HZ);
+
+    irq_enable();       /* from now on the timer can preempt us */
+
+    shell_run();        /* the null process: never returns */
 }
