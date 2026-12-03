@@ -157,3 +157,30 @@ void kfree_all(int pid) {
     irq_restore(flags);
 }
 
+uint32_t heap_free_bytes(void) {
+    block_t* b;
+    uint32_t total = 0;
+    uint32_t flags = irq_disable();
+    for (b = heap_head; b != NULL; b = b->next)
+        if (b->free) total += b->size;
+    irq_restore(flags);
+    return total;
+}
+
+void memory_print(void) {
+    block_t* b;
+    int i, used = 0;
+    uint32_t flags = irq_disable();
+
+    for (i = 0; i < MAX_PROCS; i++) used += stack_used[i];
+    kprintf("Stack area: 0x%x, %d slots of %d bytes, %d in use\n",
+            (uint32_t)stack_area, MAX_PROCS, STACK_SIZE, used);
+    kprintf("Heap area:  0x%x, %u bytes, %u free\n",
+            (uint32_t)heap_area, (uint32_t)HEAP_SIZE, heap_free_bytes());
+    kprintf("  %-12s %-10s %-6s %s\n", "address", "size", "state", "owner");
+    for (b = heap_head; b != NULL; b = b->next) {
+        if (b->free) kprintf("  0x%-10x %-10u %-6s -\n", (uint32_t)b + HEADER_SIZE, b->size, "free");
+        else         kprintf("  0x%-10x %-10u %-6s pid %d\n", (uint32_t)b + HEADER_SIZE, b->size, "used", b->owner);
+    }
+    irq_restore(flags);
+}
