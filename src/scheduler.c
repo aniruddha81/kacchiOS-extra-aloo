@@ -48,3 +48,30 @@ uint32_t context_init_stack(uint8_t* stack_top) {
     return (uint32_t)sp;
 }
 
+/* Choose the next process and switch to it. Interrupts MUST be off. */
+void resched(void) {
+    int old_pid = current_pid;
+    int next    = pick_next();
+    pcb_t* old_p  = &proc_table[old_pid];
+    pcb_t* next_p = &proc_table[next];
+
+    quantum_left = time_quantum;               /* fresh time slice            */
+    next_p->eff_priority = next_p->priority;   /* aging: reset when picked    */
+
+    if (next == old_pid) return;               /* same process keeps running  */
+
+    if (old_p->state == PR_CURRENT)            /* preempted or yielded,       */
+        process_set_state(old_pid, PR_READY);  /* (not sleeping/blocked/dead) */
+    process_set_state(next, PR_CURRENT);
+    current_pid = next;
+
+    context_switch(&old_p->esp, next_p->esp);
+    /* We get here only when the scheduler picks old_pid again later. */
+}
+
+void yield(void) {
+    uint32_t flags = irq_disable();
+    resched();
+    irq_restore(flags);
+}
+
