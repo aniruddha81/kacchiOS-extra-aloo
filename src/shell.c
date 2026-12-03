@@ -49,6 +49,27 @@ static int split(char* line, char* argv[], int max) {
     return argc;
 }
 
+/* "42" or "-7" -> 1 and *out set; "abc", "4x", "" -> 0 (atoi would give 0 or 4).
+   At most 9 digits: longer numbers overflow int and atoi would wrap them
+   (e.g. "kill 4294967297" would become "kill 1"). */
+static int parse_int(const char* s, int* out) {
+    const char* p = s;
+    int digits = 0;
+    if (*p == '-') p++;
+    if (*p == '\0') return 0;
+    for (; *p; p++, digits++)
+        if (*p < '0' || *p > '9' || digits >= 9) return 0;
+    *out = atoi(s);
+    return 1;
+}
+
+/* "on" -> 1, "off" -> 0, anything else -> -1 */
+static int parse_on_off(const char* s) {
+    if (strcmp(s, "on") == 0)  return 1;
+    if (strcmp(s, "off") == 0) return 0;
+    return -1;
+}
+
 static void cmd_help(void) {
     int i;
     kprintf("Commands:\n");
@@ -71,8 +92,11 @@ static void cmd_help(void) {
 
 static void cmd_run(int argc, char* argv[]) {
     int i, prio = 5, pid;
-    if (argc < 2) { kprintf("usage: run <demo> [prio]\n"); return; }
-    if (argc >= 3) prio = atoi(argv[2]);
+    if (argc < 2 || argc > 3) { kprintf("usage: run <demo> [prio]\n"); return; }
+    if (argc == 3 && !parse_int(argv[2], &prio)) {
+        kprintf("priority must be a number (1-10)\n");
+        return;
+    }
     for (i = 0; i < demo_count; i++) {
         if (strcmp(argv[1], demos[i].name) == 0) {
             pid = process_create(demos[i].name, demos[i].entry, prio);
@@ -104,6 +128,7 @@ static void cmd_memtest(void) {
 static void run_command(char* line) {
     char* argv[4];
     int argc = split(line, argv, 4);
+    int a, b;
     process_reap();                  /* so 'ps' and 'mem' show freed stacks */
     if (argc == 0) return;
 
@@ -114,30 +139,41 @@ static void run_command(char* line) {
     else if (strcmp(argv[0], "memtest") == 0) cmd_memtest();
     else if (strcmp(argv[0], "uptime") == 0)
         kprintf("%u ticks (%u seconds)\n", get_ticks(), get_ticks() / TIMER_HZ);
-    else if (strcmp(argv[0], "kill") == 0 && argc == 2) {
-        int pid = atoi(argv[1]);
-        if (process_kill(pid) == 0) kprintf("killed pid %d\n", pid);
-        else                        kprintf("cannot kill pid %d\n", pid);
+    else if (strcmp(argv[0], "kill") == 0) {
+        if (argc != 2 || !parse_int(argv[1], &a)) kprintf("usage: kill <pid>\n");
+        else if (process_kill(a) == 0)           kprintf("killed pid %d\n", a);
+        else                                     kprintf("cannot kill pid %d\n", a);
     }
-    else if (strcmp(argv[0], "prio") == 0 && argc == 3) {
-        if (process_set_priority(atoi(argv[1]), atoi(argv[2])) == 0) kprintf("ok\n");
+    else if (strcmp(argv[0], "prio") == 0) {
+        if (argc != 3 || !parse_int(argv[1], &a) || !parse_int(argv[2], &b))
+            kprintf("usage: prio <pid> <n>\n");
+        else if (process_set_priority(a, b) == 0) kprintf("ok\n");
         else kprintf("cannot change priority (pid 1-15, prio 1-10)\n");
     }
-    else if (strcmp(argv[0], "send") == 0 && argc == 3) {
-        if (send(atoi(argv[1]), atoi(argv[2])) == 0) kprintf("sent\n");
+    else if (strcmp(argv[0], "send") == 0) {
+        if (argc != 3 || !parse_int(argv[1], &a) || !parse_int(argv[2], &b))
+            kprintf("usage: send <pid> <n>\n");
+        else if (a == 0)          kprintf("pid 0 is the shell; it does not receive messages\n");
+        else if (send(a, b) == 0) kprintf("sent\n");
         else kprintf("send failed (no such process or mailbox full)\n");
     }
     else if (strcmp(argv[0], "quantum") == 0) {
-        if (argc == 2) set_time_quantum(atoi(argv[1]));
+        if (argc > 2 || (argc == 2 && !parse_int(argv[1], &a))) {
+            kprintf("usage: quantum [n]\n");
+            return;
+        }
+        if (argc == 2) set_time_quantum(a);
         kprintf("time quantum = %d ticks (%d ms)\n", get_time_quantum(), get_time_quantum() * 1000 / TIMER_HZ);
     }
-    else if (strcmp(argv[0], "aging") == 0 && argc == 2) {
-        set_aging(strcmp(argv[1], "on") == 0);
+    else if (strcmp(argv[0], "aging") == 0) {
+        if (argc != 2 || (a = parse_on_off(argv[1])) < 0) { kprintf("usage: aging on|off\n"); return; }
+        set_aging(a);
         kprintf("aging %s\n", get_aging() ? "on" : "off");
     }
-    else if (strcmp(argv[0], "trace") == 0 && argc == 2) {
-        process_set_trace(strcmp(argv[1], "on") == 0);
-        kprintf("trace %s\n", argv[1]);
+    else if (strcmp(argv[0], "trace") == 0) {
+        if (argc != 2 || (a = parse_on_off(argv[1])) < 0) { kprintf("usage: trace on|off\n"); return; }
+        process_set_trace(a);
+        kprintf("trace %s\n", a ? "on" : "off");
     }
     else if (strcmp(argv[0], "ipcdemo") == 0) {
         consumer_pid = process_create("consumer", demos[3].entry, 5);

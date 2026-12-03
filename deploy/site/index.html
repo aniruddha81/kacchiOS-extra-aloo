@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kacchiOS - live demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>kacchiOS</h1>
+      <p>A minimal x86 baremetal OS with a memory manager, process manager, preemptive priority scheduler and IPC.
+         It is booting right now inside your browser, in an emulated PC (v86) with the shell on the COM1 serial port.</p>
+    </header>
+    <div id="term" aria-label="kacchiOS serial console"></div>
+    <p class="bar">
+      <button id="restart" type="button">Restart</button>
+      Try: <code>help</code>, <code>trace on</code>, <code>run counter</code>, <code>run counter</code>, <code>ps</code>, <code>ipcdemo</code>, <code>memtest</code>
+    </p>
+    <p class="note">Everything runs locally in your tab; nothing you type is sent to a server.
+      Source: CSE 3202 Operating Systems Sessional project, MIT licensed.</p>
+  </main>
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/libv86.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

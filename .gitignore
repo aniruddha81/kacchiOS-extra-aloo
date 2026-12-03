@@ -1,2 +1,4 @@
 *.o
 kernel.elf
+deploy/node_modules/
+deploy/dist/

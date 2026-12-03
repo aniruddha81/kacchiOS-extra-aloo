@@ -1,0 +1,18 @@
+body { margin: 0; background: #14161a; color: #d8dbe0; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+h1 { margin: 0 0 4px; font-size: 28px; }
+header p, .note { color: #9aa0a8; margin: 0 0 16px; }
+.note { font-size: 13px; margin-top: 12px; }
+#term { padding: 8px; background: #000; border: 1px solid #2c3038; border-radius: 6px; overflow-x: auto; }
+.bar { margin: 12px 0 0; }
+code { background: #22262d; padding: 1px 5px; border-radius: 4px; }
+button { margin-right: 10px; padding: 6px 14px; font: inherit; color: #fff; background: #2f6fde; border: 0; border-radius: 4px; cursor: pointer; }
+button:hover { background: #3f7ff0; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* 404 page */
+.panic { padding: 16px; background: #000; border: 1px solid #2c3038; border-radius: 6px; overflow-x: auto;
+         font: 14px/1.5 ui-monospace, monospace; color: #d8dbe0; }
+.panic a { color: #7fb0ff; }
+a.button { display: inline-block; padding: 6px 14px; color: #fff; background: #2f6fde; border-radius: 4px; text-decoration: none; }
+a.button:hover { background: #3f7ff0; }
+a.button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

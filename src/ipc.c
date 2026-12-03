@@ -16,7 +16,9 @@ int send(int to_pid, int msg) {
     uint32_t flags = irq_disable();
     pcb_t* p;
 
-    if (!process_exists(to_pid)) { irq_restore(flags); return -1; }
+    /* pid 0 runs the shell and never calls receive(): a message sent to it
+       would sit in its mailbox forever and every later send would fail. */
+    if (to_pid == 0 || !process_exists(to_pid)) { irq_restore(flags); return -1; }
     p = &proc_table[to_pid];
     if (p->has_msg)              { irq_restore(flags); return -1; }   /* mailbox full */
 

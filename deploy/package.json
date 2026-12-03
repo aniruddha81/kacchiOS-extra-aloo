@@ -1,0 +1,9 @@
+{
+  "name": "kacchios-web-demo",
+  "private": true,
+  "description": "Pinned browser emulator (v86) and terminal (xterm.js) for the kacchiOS web demo",
+  "dependencies": {
+    "@xterm/xterm": "6.0.0",
+    "v86": "0.5.494"
+  }
+}
