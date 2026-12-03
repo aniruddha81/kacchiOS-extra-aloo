@@ -107,3 +107,52 @@ int process_create(const char* name, void (*entry)(void), int priority) {
     return pid;
 }
 
+/* ---------- termination ---------- */
+
+int process_kill(int pid) {
+    uint32_t flags;
+    pcb_t* p;
+
+    if (pid <= 0 || pid >= MAX_PROCS) return -1;     /* pid 0 can never be killed */
+    flags = irq_disable();
+    p = &proc_table[pid];
+    if (p->state == PR_FREE || p->state == PR_TERMINATED) {
+        irq_restore(flags);
+        return -1;
+    }
+
+    kfree_all(pid);                                  /* 1. give back its heap blocks */
+    process_set_state(pid, PR_TERMINATED);           /* 2. mark it dead              */
+
+    if (pid == current_pid) {
+        /* We are running on this process's stack, so we cannot free it now.
+           process_reap() frees it later. resched() never returns here,
+           because the scheduler never picks a TERMINATED process.            */
+        resched();
+    }
+
+    stack_free(p->stack_base);                       /* 3. not running: free its stack now */
+    p->stack_base = NULL;
+    irq_restore(flags);
+    return 0;
+}
+
+void process_exit(void) {
+    process_kill(current_pid);                       /* never returns */
+}
+
+/* Free the stack of every TERMINATED process that still owns one.
+   Safe because the caller is running, so it is not TERMINATED itself. */
+void process_reap(void) {
+    uint32_t flags = irq_disable();
+    int i;
+    for (i = 1; i < MAX_PROCS; i++) {
+        if (proc_table[i].state == PR_TERMINATED && proc_table[i].stack_base != NULL
+            && i != current_pid) {
+            stack_free(proc_table[i].stack_base);
+            proc_table[i].stack_base = NULL;
+        }
+    }
+    irq_restore(flags);
+}
+
