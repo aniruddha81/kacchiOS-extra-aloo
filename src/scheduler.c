@@ -13,8 +13,10 @@
 #include "interrupts.h"
 #include "config.h"
 
+static volatile uint32_t ticks = 0;          /* timer ticks since boot          */
 static int time_quantum = DEFAULT_QUANTUM;   /* configurable (shell: quantum N) */
 static int quantum_left = DEFAULT_QUANTUM;   /* ticks left for the current proc */
+static int aging_on     = 1;
 
 /* ===================== Context switch (Member 3) ===================== */
 
@@ -73,5 +75,32 @@ void yield(void) {
     uint32_t flags = irq_disable();
     resched();
     irq_restore(flags);
+}
+
+/* ===================== Policy (Member 5) ===================== */
+
+void scheduler_init(void) {
+    ticks        = 0;
+    time_quantum = DEFAULT_QUANTUM;
+    quantum_left = DEFAULT_QUANTUM;
+    aging_on     = 1;
+}
+
+/* Highest eff_priority wins. We look at pids in the order
+   current+1, current+2, ..., current, so among equal priorities the one
+   right after the current process wins: that is round robin.
+   The current process (CURRENT) competes too; it is checked last.        */
+int pick_next(void) {
+    int best = -1, i;
+    for (i = 1; i <= MAX_PROCS; i++) {
+        int pid = (current_pid + i) % MAX_PROCS;
+        proc_state_t s = proc_table[pid].state;
+        if (s == PR_READY || (pid == current_pid && s == PR_CURRENT)) {
+            if (best == -1 || proc_table[pid].eff_priority > proc_table[best].eff_priority)
+                best = pid;
+        }
+    }
+    if (best == -1) best = 0;   /* cannot happen: pid 0 is always READY or CURRENT */
+    return best;
 }
 
