@@ -45,7 +45,7 @@ brew install qemu i686-elf-gcc
 ```bash
 # Clone the repository
 git clone https://github.com/yourusername/kacchiOS.git
-cd kacchiOS
+cd kacchiOS/src
 
 # Build the OS
 make clean
@@ -72,22 +72,25 @@ Type something and press Enter - it will echo back!
 
 ```
 kacchiOS/
-├── boot.S          # Bootloader entry point (Assembly)
-├── kernel.c        # Main kernel (null process)
-├── serial.c        # Serial port driver (COM1)
-├── serial.h        # Serial driver interface
-├── string.c        # String utility functions
-├── string.h        # String utility interface
-├── types.h         # Basic type definitions
-├── io.h            # I/O port operations
-├── link.ld         # Linker script
-├── Makefile        # Build system
+├── src/
+│   ├── boot.S      # Bootloader entry point (Assembly)
+│   ├── kernel.c    # Main kernel (null process)
+│   ├── serial.c    # Serial port driver (COM1)
+│   ├── serial.h    # Serial driver interface
+│   ├── string.c    # String utility functions
+│   ├── string.h    # String utility interface
+│   ├── types.h     # Basic type definitions
+│   ├── io.h        # I/O port operations
+│   ├── link.ld     # Linker script
+│   └── Makefile    # Build system
 └── README.md       # This file
 ```
 
 ## 🛠️ Build System
 
 ### Makefile Targets
+
+Run these from inside `src/`.
 
 | Command | Description |
 |---------|-------------|
