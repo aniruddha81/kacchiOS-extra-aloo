@@ -104,3 +104,26 @@ int pick_next(void) {
     return best;
 }
 
+/* Runs inside the timer interrupt, 100 times a second, interrupts off. */
+void scheduler_tick(void) {
+    int i;
+    ticks++;
+    proc_table[current_pid].cpu_ticks++;
+
+    /* 1. wake up sleepers whose time has come */
+    for (i = 0; i < MAX_PROCS; i++)
+        if (proc_table[i].state == PR_SLEEPING && ticks >= proc_table[i].wake_tick)
+            process_set_state(i, PR_READY);
+
+    /* 2. aging: waiting processes slowly gain priority */
+    if (aging_on && ticks % AGING_INTERVAL == 0)
+        for (i = 0; i < MAX_PROCS; i++)
+            if (proc_table[i].state == PR_READY && proc_table[i].eff_priority < MAX_EFF_PRIORITY)
+                proc_table[i].eff_priority++;
+
+    /* 3. time quantum used up? then pick again */
+    quantum_left--;
+    if (quantum_left <= 0)
+        resched();
+}
+
