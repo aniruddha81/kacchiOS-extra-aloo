@@ -156,3 +156,55 @@ void process_reap(void) {
     irq_restore(flags);
 }
 
+/* ---------- utility functions ---------- */
+
+int getpid(void) { return current_pid; }
+
+int process_exists(int pid) {
+    return pid >= 0 && pid < MAX_PROCS &&
+           proc_table[pid].state != PR_FREE && proc_table[pid].state != PR_TERMINATED;
+}
+
+proc_state_t process_get_state(int pid) {
+    if (pid < 0 || pid >= MAX_PROCS) return PR_FREE;
+    return proc_table[pid].state;
+}
+
+int process_get_priority(int pid) {
+    return process_exists(pid) ? proc_table[pid].priority : -1;
+}
+
+int process_set_priority(int pid, int priority) {
+    if (pid == 0 || !process_exists(pid)) return -1;
+    if (priority < MIN_PRIORITY || priority > MAX_PRIORITY) return -1;
+    proc_table[pid].priority     = priority;
+    proc_table[pid].eff_priority = priority;
+    return 0;
+}
+
+const char* process_get_name(int pid) {
+    if (pid < 0 || pid >= MAX_PROCS || proc_table[pid].state == PR_FREE) return "";
+    return proc_table[pid].name;
+}
+
+int process_count(void) {
+    int i, n = 0;
+    for (i = 0; i < MAX_PROCS; i++)
+        if (process_exists(i)) n++;
+    return n;
+}
+
+void process_print_table(void) {
+    int i;
+    uint32_t flags = irq_disable();
+    kprintf("%-4s %-12s %-11s %-5s %-5s %-8s %s\n",
+            "PID", "NAME", "STATE", "PRIO", "EFF", "CPU", "STACK");
+    for (i = 0; i < MAX_PROCS; i++) {
+        pcb_t* p = &proc_table[i];
+        if (p->state == PR_FREE) continue;
+        kprintf("%-4d %-12s %-11s %-5d %-5d %-8u 0x%x\n",
+                p->pid, p->name, state_name(p->state), p->priority,
+                p->eff_priority, p->cpu_ticks, (uint32_t)p->stack_base);
+    }
+    irq_restore(flags);
+}
