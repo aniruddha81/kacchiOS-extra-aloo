@@ -26,6 +26,7 @@ void kmain(void) {
     scheduler_init();   kprintf("[ok] scheduler, quantum %d ticks\n", DEFAULT_QUANTUM);
     timer_init(TIMER_HZ); kprintf("[ok] timer %d Hz\n", TIMER_HZ);
 
+    /* Last step on purpose: no timer interrupt may fire before all subsystems are ready. */
     irq_enable();       /* from now on the timer can preempt us */
 
     shell_run();        /* the null process: never returns */
