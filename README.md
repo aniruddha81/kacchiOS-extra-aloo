@@ -96,26 +96,33 @@ Try: `trace on`, `run counter`, `run counter`, `ps`.
 ```
 kacchiOS/
 ├── src/
-│   ├── boot.S              # Multiboot header and entry point
-│   ├── link.ld             # Linker script
-│   ├── kernel.c            # kmain: boot order, then becomes pid 0
-│   ├── config.h            # All tunable numbers (quantum, stack size, ...)
-│   ├── memory.c/h          # Memory manager
-│   ├── process.c/h         # Process manager
-│   ├── scheduler.c/h       # resched, policy, quantum, aging, sleep
-│   ├── context_switch.S    # The context switch
-│   ├── ipc.c/h             # send / receive
-│   ├── gdt.c/h             # Global Descriptor Table
-│   ├── idt.c/h             # Interrupt table, PIC, exception handler
-│   ├── timer.c/h           # PIT timer
-│   ├── interrupts.S        # Assembly interrupt entry points
-│   ├── interrupts.h        # irq_disable / irq_restore
-│   ├── shell.c/h           # Command shell
-│   ├── demo.c/h            # Demo processes
-│   ├── kprintf.c/h         # Minimal printf
-│   ├── serial.c/h          # Serial port driver (COM1)
-│   ├── string.c/h          # String and memory functions
-│   ├── io.h, types.h       # Port I/O and basic types
+│   ├── boot/
+│   │   ├── boot.S              # Multiboot header and entry point
+│   │   ├── link.ld             # Linker script
+│   │   └── kernel.c            # kmain: boot order, then becomes pid 0
+│   ├── memory/
+│   │   └── memory.c/h          # Memory manager: stack slots + best-fit heap
+│   ├── process/
+│   │   ├── process.c/h         # Process manager: PCB table, create, kill
+│   │   └── ipc.c/h             # send / receive
+│   ├── scheduler/
+│   │   ├── scheduler.c/h       # resched, policy, quantum, aging, sleep
+│   │   └── context_switch.S    # The context switch
+│   ├── interrupts/
+│   │   ├── gdt.c/h             # Global Descriptor Table
+│   │   ├── idt.c/h             # Interrupt table, PIC, exception handler
+│   │   ├── interrupts.S        # Assembly interrupt entry points
+│   │   ├── interrupts.h        # irq_disable / irq_restore
+│   │   └── timer.c/h           # PIT timer
+│   ├── lib/
+│   │   ├── config.h            # All tunable numbers (quantum, stack size, ...)
+│   │   ├── kprintf.c/h         # Minimal printf
+│   │   ├── serial.c/h          # Serial port driver (COM1)
+│   │   ├── string.c/h          # String and memory functions
+│   │   └── io.h, types.h       # Port I/O and basic types
+│   ├── shell/
+│   │   ├── shell.c/h           # Command shell
+│   │   └── demo.c/h            # Demo processes
 │   └── Makefile
 ├── docs/                   # Checklist, project report, contributions
 ├── video/                  # Demo video

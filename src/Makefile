@@ -3,22 +3,29 @@ CC = gcc
 LD = ld
 AS = as
 
+# Source folders. Each one is also an include path, so "#include "memory.h"" works everywhere.
+DIRS = boot interrupts memory process scheduler lib shell
+
 CFLAGS = -m32 -ffreestanding -O2 -Wall -Wextra -nostdinc -fno-builtin \
          -fno-stack-protector -fno-pie -fno-pic -mgeneral-regs-only \
-         -fno-tree-loop-distribute-patterns -I.
+         -fno-tree-loop-distribute-patterns $(addprefix -I,$(DIRS))
 ASFLAGS = --32
 LDFLAGS = -m elf_i386
 
-OBJS = boot.o interrupts.o context_switch.o kernel.o serial.o string.o \
-       kprintf.o gdt.o idt.o timer.o memory.o process.o scheduler.o \
-       ipc.o shell.o demo.o
+OBJS = boot/boot.o interrupts/interrupts.o scheduler/context_switch.o boot/kernel.o \
+       lib/serial.o lib/string.o lib/kprintf.o \
+       interrupts/gdt.o interrupts/idt.o interrupts/timer.o \
+       memory/memory.o process/process.o scheduler/scheduler.o \
+       process/ipc.o shell/shell.o shell/demo.o
+
+HEADERS = $(wildcard $(addsuffix /*.h,$(DIRS)))
 
 all: kernel.elf
 
-kernel.elf: $(OBJS)
-	$(LD) $(LDFLAGS) -T link.ld -o $@ $^
+kernel.elf: $(OBJS) boot/link.ld
+	$(LD) $(LDFLAGS) -T boot/link.ld -o $@ $(OBJS)
 
-%.o: %.c *.h
+%.o: %.c $(HEADERS)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 %.o: %.S
@@ -36,6 +43,6 @@ debug: kernel.elf
 	@echo "In another terminal run: gdb -ex 'target remote localhost:1234' -ex 'symbol-file kernel.elf'"
 
 clean:
-	rm -f *.o kernel.elf
+	rm -f $(OBJS) kernel.elf
 
 .PHONY: all run run-vga debug clean
