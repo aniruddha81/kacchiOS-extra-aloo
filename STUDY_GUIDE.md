@@ -78,16 +78,16 @@ It had no interrupts, no processes, no memory management and no scheduler. Its w
 | Process creation | Must | `process_create` [src/process.c:73](src/process.c#L73) | `run counter` |
 | State transition | Must | `process_set_state` [src/process.c:55](src/process.c#L55) | `trace on`, then `run counter` |
 | Process termination | Must | `process_kill` [src/process.c:112](src/process.c#L112), `process_exit` [src/process.c:140](src/process.c#L140) | `kill <pid>` |
-| Clear scheduling policy | Must | comment [src/scheduler.c:1-10](src/scheduler.c#L1-L10), `pick_next` [src/scheduler.c:93](src/scheduler.c#L93) | `run hog 3`, `run hog 8`, `ps` |
-| Context switch | Must | [src/context_switch.S:14](src/context_switch.S#L14), `resched` [src/scheduler.c:54](src/scheduler.c#L54) | every switch |
+| Clear scheduling policy | Must | comment [src/scheduler.c:1](src/scheduler.c#L1), `pick_next` [src/scheduler.c:69](src/scheduler.c#L69) | `run hog 3`, `run hog 8`, `ps` |
+| Context switch | Must | [src/context_switch.S:14](src/context_switch.S#L14), `resched` [src/scheduler.c:34](src/scheduler.c#L34) | every switch |
 | Stack deallocation | Good | `stack_free` [src/memory.c:63](src/memory.c#L63) | `kill <pid>`, then `mem` |
 | Heap deallocation | Good | `kfree` [src/memory.c:125](src/memory.c#L125), `kfree_all` [src/memory.c:147](src/memory.c#L147) | `memtest`, `run memuser` |
 | Utility functions | Good | [src/process.c:161-210](src/process.c#L161-L210) | `ps`, `prio` |
-| Configurable time quantum | Good | `set_time_quantum` [src/scheduler.c:145](src/scheduler.c#L145) | `quantum 10` |
+| Configurable time quantum | Good | `set_time_quantum` [src/scheduler.c:118](src/scheduler.c#L118) | `quantum 10` |
 | Optimized memory allocation | Bonus | best fit [src/memory.c:86-89](src/memory.c#L86-L89), split [96-104](src/memory.c#L96-L104), merge [113-123](src/memory.c#L113-L123) | `memtest` |
 | More states | Bonus | SLEEPING and BLOCKED, [src/process.h:12-13](src/process.h#L12-L13) | `ps` while `counter` or `consumer` runs |
 | IPC | Bonus | `send` [src/ipc.c:10](src/ipc.c#L10), `receive` [src/ipc.c:40](src/ipc.c#L40) | `ipcdemo`, `send <pid> <n>` |
-| Aging | Bonus | [src/scheduler.c:119-122](src/scheduler.c#L119-L122), reset at [src/scheduler.c:61](src/scheduler.c#L61) | `aging on` / `aging off` with `hog` |
+| Aging | Bonus | [src/scheduler.c:93-96](src/scheduler.c#L93-L96), reset at [src/scheduler.c:41](src/scheduler.c#L41) | `aging on` / `aging off` with `hog` |
 
 ### 1.5 Original files vs. files we wrote
 
@@ -101,9 +101,9 @@ It had no interrupts, no processes, no memory management and no scheduler. Its w
 |---|---|---|
 | 1 Lubna Sadia | Memory manager | `memory.c/h` |
 | 2 Partho Protim Das | Process manager | `process.c/h` |
-| **3 Aniruddha Roy** | **Context switch** | **`context_switch.S`, `scheduler.c` lines 21-78** |
+| **3 Aniruddha Roy** | **Context switch** | **`context_switch.S`, `scheduler.c` lines 12-57** |
 | 4 Farzana Faiza Borno | Interrupts and timer | `gdt.c`, `idt.c`, `interrupts.S`, `timer.c` |
-| 5 Hridika Mejabin Arobi | Scheduling policy and IPC | `scheduler.c` lines 80-148, `ipc.c` |
+| 5 Hridika Mejabin Arobi | Scheduling policy and IPC | `scheduler.c` lines 59-121, `ipc.c` |
 | 6 Ummey Rukaiya | Shell, demos, integration | `shell.c`, `demo.c`, `kernel.c` |
 
 ---
@@ -209,7 +209,7 @@ flowchart TB
 | Boot | QEMU jumps to `start` | [src/boot.S:18](src/boot.S#L18) |
 | Timer tick | Hardware, every 10 ms | [src/interrupts.S:28](src/interrupts.S#L28) `irq0_stub` |
 | CPU exception | A bug, e.g. divide by zero | [src/interrupts.S:41-48](src/interrupts.S#L41-L48) stubs → [src/idt.c:73](src/idt.c#L73) |
-| New process | First `context_switch` into it | [src/scheduler.c:24](src/scheduler.c#L24) `process_start` |
+| New process | First `context_switch` into it | [src/scheduler.c:15](src/scheduler.c#L15) `process_start` |
 
 ---
 
@@ -666,7 +666,7 @@ free heap after: 1048560 bytes -> all merged back, OK
   - clears the table, so every slot is `PR_FREE` (= 0);
   - **turns the already-running `kmain` into pid 0**, named "null", priority 0, state CURRENT, `stack_base = NULL` (it keeps the boot stack).
 
-**Why have a null process?** The scheduler must always have something to run. pid 0 **never sleeps, never blocks and never exits**: `sleep` refuses for pid 0 ([src/scheduler.c:132](src/scheduler.c#L132)), `receive` refuses for pid 0 ([src/ipc.c:45-49](src/ipc.c#L45-L49)), and `kill` refuses pid 0 ([src/process.c:116](src/process.c#L116)). So pid 0 is always READY or CURRENT, and `pick_next` always finds something ([src/scheduler.c:103](src/scheduler.c#L103)). In our OS, pid 0 runs the shell.
+**Why have a null process?** The scheduler must always have something to run. pid 0 **never sleeps, never blocks and never exits**: `sleep` refuses for pid 0 ([src/scheduler.c:105](src/scheduler.c#L105)), `receive` refuses for pid 0 ([src/ipc.c:45-49](src/ipc.c#L45-L49)), and `kill` refuses pid 0 ([src/process.c:116](src/process.c#L116)). So pid 0 is always READY or CURRENT, and `pick_next` always finds something ([src/scheduler.c:79](src/scheduler.c#L79)). In our OS, pid 0 runs the shell.
 
 ### 10.3 States and transitions
 
@@ -759,13 +759,13 @@ flowchart TD
     I --> J["irq_restore, return 0"]
 ```
 
-- **`process_exit()`** ([src/process.c:140-142](src/process.c#L140-L142)) = `process_kill(current_pid)`. A process calls it on itself, and it never returns. `process_start` calls it automatically when a process's function returns ([src/scheduler.c:27](src/scheduler.c#L27)).
+- **`process_exit()`** ([src/process.c:140-142](src/process.c#L140-L142)) = `process_kill(current_pid)`. A process calls it on itself, and it never returns. `process_start` calls it automatically when a process's function returns ([src/scheduler.c:17](src/scheduler.c#L17)).
 - **Why can't a process free its own stack?** At that moment the CPU is still **running on that stack**: `process_kill`, `resched` and `context_switch` all push data onto it. Marking memory free while it is still in use breaks the rule "never free memory that is in use". So the stack stays allocated until the process has switched away for good.
 - **`process_reap()`** ([src/process.c:146-157](src/process.c#L146-L157)) frees the stack of every TERMINATED process that still has one. It skips `current_pid` (the caller), which is running and therefore not terminated. It is called by:
   - the shell whenever it is idle ([src/shell.c:21](src/shell.c#L21)),
   - the shell before every command ([src/shell.c:132](src/shell.c#L132)), so `ps` and `mem` are up to date,
   - `process_create` ([src/process.c:79](src/process.c#L79)), so freed slots can be reused.
-- Why does `resched()` never return to a TERMINATED process? `pick_next` only chooses READY processes, or the current one if it is CURRENT ([src/scheduler.c:98](src/scheduler.c#L98)). A TERMINATED process is never chosen again.
+- Why does `resched()` never return to a TERMINATED process? `pick_next` only chooses READY processes, or the current one if it is CURRENT ([src/scheduler.c:74](src/scheduler.c#L74)). A TERMINATED process is never chosen again.
 
 ### 10.6 Utility functions ([src/process.c:161-210](src/process.c#L161-L210))
 
@@ -796,13 +796,13 @@ pid 1 got slot 0 (0x10a000) and pid 2 got slot 1 (0x10c000 = 0x10a000 + 0x2000).
 
 ## 11. Scheduler: the policy (who runs next)
 
-📍 **Feature starts:** the policy comment at [src/scheduler.c:1-10](src/scheduler.c#L1-L10), the code at [src/scheduler.c:93](src/scheduler.c#L93) `pick_next`
+📍 **Feature starts:** the policy comment at [src/scheduler.c:1](src/scheduler.c#L1), the code at [src/scheduler.c:69](src/scheduler.c#L69) `pick_next`
 
 ### 11.1 The policy in one sentence
 
 > **Preemptive priority scheduling**: the READY process with the highest `eff_priority` runs. **Equal priorities take turns (round robin).** A process runs at most `time_quantum` ticks before the scheduler decides again. **Aging** slowly raises the priority of waiting processes so none waits forever.
 
-Scheduler state ([src/scheduler.c:16-19](src/scheduler.c#L16-L19)):
+Scheduler state ([src/scheduler.c:7-10](src/scheduler.c#L7-L10)):
 
 | Variable | Meaning |
 |---|---|
@@ -811,7 +811,7 @@ Scheduler state ([src/scheduler.c:16-19](src/scheduler.c#L16-L19)):
 | `quantum_left` | ticks left in the current process's slice |
 | `aging_on` | 1 = aging enabled |
 
-### 11.2 `pick_next()`: priority + round robin ([src/scheduler.c:93-105](src/scheduler.c#L93-L105))
+### 11.2 `pick_next()`: priority + round robin ([src/scheduler.c:69-81](src/scheduler.c#L69-L81))
 
 ```c
 for (i = 1; i <= MAX_PROCS; i++) {
@@ -840,21 +840,21 @@ The order is A → B → C → A. That is round robin.
 
 If a process with priority 8 is READY, it wins over all of them, every time. That is the priority part.
 
-### 11.3 `scheduler_tick()`: runs on every tick ([src/scheduler.c:108-128](src/scheduler.c#L108-L128))
+### 11.3 `scheduler_tick()`: runs on every tick ([src/scheduler.c:84-101](src/scheduler.c#L84-L101))
 
 It runs inside the timer interrupt, so interrupts are off.
 
 | Step | Lines | What happens |
 |---|---|---|
-| 0 | [110-111](src/scheduler.c#L110-L111) | `ticks++`, and the running process's `cpu_ticks++` |
-| 1 | [114-116](src/scheduler.c#L114-L116) | **wake sleepers**: SLEEPING processes with `ticks >= wake_tick` become READY |
-| 2 | [119-122](src/scheduler.c#L119-L122) | **aging**: every 10 ticks, each READY process gets `eff_priority + 1` (up to 50) |
-| 3 | [125-127](src/scheduler.c#L125-L127) | `quantum_left--`. When it reaches 0, call `resched()` (**preemption**). |
+| 0 | [86-87](src/scheduler.c#L86-L87) | `ticks++`, and the running process's `cpu_ticks++` |
+| 1 | [89-91](src/scheduler.c#L89-L91) | **wake sleepers**: SLEEPING processes with `ticks >= wake_tick` become READY |
+| 2 | [93-96](src/scheduler.c#L93-L96) | **aging**: every 10 ticks, each READY process gets `eff_priority + 1` (up to 50) |
+| 3 | [98-100](src/scheduler.c#L98-L100) | `quantum_left--`. When it reaches 0, call `resched()` (**preemption**). |
 
 ### 11.4 Configurable time quantum
 
-- `set_time_quantum(n)` ([src/scheduler.c:145-148](src/scheduler.c#L145-L148)) changes the quantum (minimum 1). Shell: `quantum 10` ([src/shell.c:160-167](src/shell.c#L160-L167)).
-- The new value applies from the **next** `resched()`, which sets `quantum_left = time_quantum` ([src/scheduler.c:60](src/scheduler.c#L60)).
+- `set_time_quantum(n)` ([src/scheduler.c:118-121](src/scheduler.c#L118-L121)) changes the quantum (minimum 1). Shell: `quantum 10` ([src/shell.c:160-167](src/shell.c#L160-L167)).
+- The new value applies from the **next** `resched()`, which sets `quantum_left = time_quantum` ([src/scheduler.c:40](src/scheduler.c#L40)).
 - Default: `DEFAULT_QUANTUM 5` ([src/config.h:19](src/config.h#L19)) = 50 ms.
 - **Trade-off:** a small quantum gives better response time but more context switches (more overhead). A large quantum gives less overhead, but other processes wait longer. A very large quantum behaves like FCFS.
 
@@ -864,9 +864,9 @@ It runs inside the timer interrupt, so interrupts are off.
 
 **How it works:**
 
-- Every `AGING_INTERVAL` = 10 ticks ([src/config.h:20](src/config.h#L20)), every **READY** process gets `eff_priority++` ([src/scheduler.c:119-122](src/scheduler.c#L119-L122)). The cap is `MAX_EFF_PRIORITY` = 50 ([src/config.h:11](src/config.h#L11)).
-- When a process **is picked**, its `eff_priority` drops back to its base `priority` ([src/scheduler.c:61](src/scheduler.c#L61)).
-- Shell: `aging on|off` → `set_aging` ([src/scheduler.c:142](src/scheduler.c#L142)).
+- Every `AGING_INTERVAL` = 10 ticks ([src/config.h:20](src/config.h#L20)), every **READY** process gets `eff_priority++` ([src/scheduler.c:93-96](src/scheduler.c#L93-L96)). The cap is `MAX_EFF_PRIORITY` = 50 ([src/config.h:11](src/config.h#L11)).
+- When a process **is picked**, its `eff_priority` drops back to its base `priority` ([src/scheduler.c:41](src/scheduler.c#L41)).
+- Shell: `aging on|off` → `set_aging` ([src/scheduler.c:115](src/scheduler.c#L115)).
 
 **Example:** the shell (priority 0) is waiting while `hog` (priority 8) uses the CPU.
 
@@ -879,19 +879,19 @@ flowchart LR
 - **With aging on:** the shell gets the CPU about every 0.8 s, so you can still type while the hog runs.
 - **With aging off:** the shell's priority stays at 0 and never beats 8. It **starves** until the hog finishes. The `run_demo.sh` scene "without aging the shell starves" shows exactly this.
 
-### 11.6 Sleep ([src/scheduler.c:130-138](src/scheduler.c#L130-L138))
+### 11.6 Sleep ([src/scheduler.c:103-111](src/scheduler.c#L103-L111))
 
-📍 **Feature starts:** [src/scheduler.c:130](src/scheduler.c#L130)
+📍 **Feature starts:** [src/scheduler.c:103](src/scheduler.c#L103)
 
-`sleep(n)`: set `wake_tick = ticks + n`, change state to **SLEEPING**, then `resched()`. The process doesn't use the CPU while it sleeps. `scheduler_tick` makes it READY again once enough ticks have passed ([src/scheduler.c:114-116](src/scheduler.c#L114-L116)). pid 0 is never allowed to sleep ([line 132](src/scheduler.c#L132)).
+`sleep(n)`: set `wake_tick = ticks + n`, change state to **SLEEPING**, then `resched()`. The process doesn't use the CPU while it sleeps. `scheduler_tick` makes it READY again once enough ticks have passed ([src/scheduler.c:89-91](src/scheduler.c#L89-L91)). pid 0 is never allowed to sleep ([line 105](src/scheduler.c#L105)).
 
 ### 11.7 Where does `resched()` get called? (all the reasons a switch happens)
 
 | Caller | Line | Reason |
 |---|---|---|
-| `scheduler_tick` | [src/scheduler.c:127](src/scheduler.c#L127) | quantum used up → **preemption** |
-| `yield` | [src/scheduler.c:76](src/scheduler.c#L76) | gives up the CPU voluntarily (the shell when idle) |
-| `sleep` | [src/scheduler.c:135](src/scheduler.c#L135) | the process is now SLEEPING |
+| `scheduler_tick` | [src/scheduler.c:100](src/scheduler.c#L100) | quantum used up → **preemption** |
+| `yield` | [src/scheduler.c:55](src/scheduler.c#L55) | gives up the CPU voluntarily (the shell when idle) |
+| `sleep` | [src/scheduler.c:108](src/scheduler.c#L108) | the process is now SLEEPING |
 | `receive` | [src/ipc.c:53](src/ipc.c#L53) | the process is now BLOCKED |
 | `process_kill` (self) | [src/process.c:131](src/process.c#L131) | the process is now TERMINATED |
 
@@ -899,7 +899,7 @@ flowchart LR
 
 ## 12. ⭐ Context switch (how we switch)
 
-📍 **Feature starts:** [src/context_switch.S:14](src/context_switch.S#L14) `context_switch`, called only from [src/scheduler.c:70](src/scheduler.c#L70) inside `resched`. The related C code is [src/scheduler.c:21-78](src/scheduler.c#L21-L78), declared at [src/scheduler.h:7-11](src/scheduler.h#L7-L11).
+📍 **Feature starts:** [src/context_switch.S:14](src/context_switch.S#L14) `context_switch`, called only from [src/scheduler.c:50](src/scheduler.c#L50) inside `resched`. The related C code is [src/scheduler.c:12-57](src/scheduler.c#L12-L57), declared at [src/scheduler.h:7-11](src/scheduler.h#L7-L11).
 
 ### 12.1 What is a "context"?
 
@@ -939,10 +939,10 @@ sequenceDiagram
     Note over CS: esp = B.esp (now on B's stack)
     Note over CS: pop eflags, edi, esi, ebx, ebp from B's stack
     CS->>B: ret (pops B's return address)
-    Note over B: B continues right after ITS OWN earlier call<br/>to context_switch, inside resched (scheduler.c:71).<br/>A new process lands in process_start instead.
+    Note over B: B continues right after ITS OWN earlier call<br/>to context_switch, inside resched (scheduler.c:51).<br/>A new process lands in process_start instead.
 ```
 
-**The key idea:** A calls `context_switch`, but the `ret` returns **into B**. Much later, some other process calls `context_switch` with A as the new process. Then the `ret` returns into A, just after [src/scheduler.c:70](src/scheduler.c#L70). From A's point of view, `context_switch` was an ordinary function call that took a long time.
+**The key idea:** A calls `context_switch`, but the `ret` returns **into B**. Much later, some other process calls `context_switch` with A as the new process. Then the `ret` returns into A, just after [src/scheduler.c:50](src/scheduler.c#L50). From A's point of view, `context_switch` was an ordinary function call that took a long time.
 
 ### 12.3 Why only these 5 values?
 
@@ -955,31 +955,31 @@ sequenceDiagram
 - **FPU/SSE registers:** the kernel is built with `-mgeneral-regs-only` ([src/Makefile:7](src/Makefile#L7)), so the compiler never uses them and there is nothing to save.
 - **What about a process that was interrupted in the middle of its code, with live values in eax/ecx/edx?** Those values were already saved by `pusha` in `irq0_stub` (12.7).
 
-### 12.4 `resched()`: the function that calls context_switch ([src/scheduler.c:54-72](src/scheduler.c#L54-L72))
+### 12.4 `resched()`: the function that calls context_switch ([src/scheduler.c:34-51](src/scheduler.c#L34-L51))
 
 **It must be called with interrupts OFF.**
 
 ```mermaid
 flowchart TD
-    A["resched()"] --> B["next = pick_next()<br/>line 56"]
-    B --> C["quantum_left = time_quantum<br/>line 60 (fresh time slice)"]
-    C --> D["next.eff_priority = next.priority<br/>line 61 (aging reset)"]
-    D --> E{"next == current?<br/>line 63"}
+    A["resched()"] --> B["next = pick_next()<br/>line 36"]
+    B --> C["quantum_left = time_quantum<br/>line 40 (fresh time slice)"]
+    C --> D["next.eff_priority = next.priority<br/>line 41 (aging reset)"]
+    D --> E{"next == current?<br/>line 43"}
     E -- yes --> R["return (the same process keeps running)"]
-    E -- no --> F{"old.state == CURRENT?<br/>line 65"}
-    F -- "yes (preempted / yielded)" --> G["old: CURRENT → READY<br/>line 66"]
+    E -- no --> F{"old.state == CURRENT?<br/>line 45"}
+    F -- "yes (preempted / yielded)" --> G["old: CURRENT → READY<br/>line 46"]
     F -- "no (it is SLEEPING, BLOCKED<br/>or TERMINATED already)" --> H
-    G --> H["next: READY → CURRENT<br/>line 67"]
-    H --> I["current_pid = next<br/>line 68"]
-    I --> J["context_switch(&old.esp, next.esp)<br/>line 70"]
-    J --> K["...later, when old is picked again,<br/>execution continues here (line 71)"]
+    G --> H["next: READY → CURRENT<br/>line 47"]
+    H --> I["current_pid = next<br/>line 48"]
+    I --> J["context_switch(&old.esp, next.esp)<br/>line 50"]
+    J --> K["...later, when old is picked again,<br/>execution continues here (line 51)"]
 ```
 
-- **Why must interrupts be off?** If a timer tick arrived in the middle of `resched` (say, after line 68 but before line 70), `current_pid` would already name the new process while the CPU was still running the old one. A second, nested `resched` would then save registers into the wrong PCB. Interrupts are off on every path into `resched`: the timer interrupt gate clears IF, and `yield`, `sleep`, `receive` and `process_kill` call `irq_disable` first.
-- **Why set `current_pid` before the switch (line 68)?** The new process's code reads `current_pid` immediately: `process_start` uses it to find its `entry` ([src/scheduler.c:26](src/scheduler.c#L26)), and `getpid()` returns it.
-- **Why only change old to READY if it is CURRENT (line 65)?** When `resched` is called from `sleep`, `receive` or `process_exit`, the old process already has its new state (SLEEPING, BLOCKED or TERMINATED). That state must not be overwritten.
+- **Why must interrupts be off?** If a timer tick arrived in the middle of `resched` (say, after line 48 but before line 50), `current_pid` would already name the new process while the CPU was still running the old one. A second, nested `resched` would then save registers into the wrong PCB. Interrupts are off on every path into `resched`: the timer interrupt gate clears IF, and `yield`, `sleep`, `receive` and `process_kill` call `irq_disable` first.
+- **Why set `current_pid` before the switch (line 48)?** The new process's code reads `current_pid` immediately: `process_start` uses it to find its `entry` ([src/scheduler.c:16](src/scheduler.c#L16)), and `getpid()` returns it.
+- **Why only change old to READY if it is CURRENT (line 45)?** When `resched` is called from `sleep`, `receive` or `process_exit`, the old process already has its new state (SLEEPING, BLOCKED or TERMINATED). That state must not be overwritten.
 
-### 12.5 `yield()` ([src/scheduler.c:74-78](src/scheduler.c#L74-L78))
+### 12.5 `yield()` ([src/scheduler.c:53-57](src/scheduler.c#L53-L57))
 
 ```c
 flags = irq_disable();  resched();  irq_restore(flags);
@@ -991,7 +991,7 @@ This gives up the CPU voluntarily. The shell calls it whenever no key has been p
 
 **The problem:** `context_switch` always finishes with `popfl; pop×4; ret`. A new process has never run, so it has never called `context_switch`, and its stack is empty. What would those pops read?
 
-**The solution:** `context_init_stack` ([src/scheduler.c:41-51](src/scheduler.c#L41-L51)) builds a **fake stack that looks as if the process had called `context_switch` before**. `process_create` calls it ([src/process.c:103](src/process.c#L103)) with the top of the new stack slot.
+**The solution:** `context_init_stack` ([src/scheduler.c:21-31](src/scheduler.c#L21-L31)) builds a **fake stack that looks as if the process had called `context_switch` before**. `process_create` calls it ([src/process.c:103](src/process.c#L103)) with the top of the new stack slot.
 
 Example for pid 1 in slot 0 (stack 0x10a000 – 0x10c000, so the top is 0x10c000):
 
@@ -1015,7 +1015,7 @@ The values are written in the **same order that `context_switch` pushes**: ebp, 
 
 **Why the extra 0 at the top?** After `ret`, `esp` points at it. For `process_start`, that slot looks like the return address a normal `call` would have pushed. `process_start` never returns, so the value is never used.
 
-**`process_start`** ([src/scheduler.c:24-28](src/scheduler.c#L24-L28)):
+**`process_start`** ([src/scheduler.c:15-18](src/scheduler.c#L15-L18)):
 
 ```c
 proc_table[current_pid].entry();   // run the process's code, e.g. counter()
@@ -1059,7 +1059,7 @@ When the timer interrupts a running process such as `hog`, the switch happens **
  return address → irq0_stub           ← call timer_handler (interrupts.S:31)
  return address → timer_handler, scheduler_tick frame
  return address → scheduler_tick, resched frame
- arguments + return address → resched ← call context_switch (scheduler.c:70)
+ arguments + return address → resched ← call context_switch (scheduler.c:50)
  ebp ebx esi edi EFLAGS(IF=0)          ← context_switch pushes     ← PCB.esp
 ```
 
@@ -1223,12 +1223,12 @@ The table of demos is at [src/demo.c:79-86](src/demo.c#L79-L86) (type `demo_t` a
 kacchiOS> run counter
 [trace] pid 1 (counter): FREE -> READY            ← process_create (process.c:105)
 created pid 1 (counter), priority 5
-kacchiOS> [trace] pid 0 (null): CURRENT -> READY  ← shell yield → resched (scheduler.c:66)
-[trace] pid 1 (counter): READY -> CURRENT         ← resched (scheduler.c:67), then context_switch → process_start
+kacchiOS> [trace] pid 0 (null): CURRENT -> READY  ← shell yield → resched (scheduler.c:46)
+[trace] pid 1 (counter): READY -> CURRENT         ← resched (scheduler.c:47), then context_switch → process_start
   [counter pid 1] count 1
-[trace] pid 1 (counter): CURRENT -> SLEEPING      ← sleep(50) (scheduler.c:134)
+[trace] pid 1 (counter): CURRENT -> SLEEPING      ← sleep(50) (scheduler.c:107)
 [trace] pid 0 (null): READY -> CURRENT            ← back to the shell
-[trace] pid 1 (counter): SLEEPING -> READY        ← 50 ticks later, scheduler_tick (scheduler.c:116)
+[trace] pid 1 (counter): SLEEPING -> READY        ← 50 ticks later, scheduler_tick (scheduler.c:91)
 [trace] pid 0 (null): CURRENT -> READY
 [trace] pid 1 (counter): READY -> CURRENT
   [counter pid 1] count 2
@@ -1302,7 +1302,7 @@ On a single CPU, "interrupts off" means "nobody else can run". Every function th
 | stack slots `stack_used[]` | `stack_alloc` [src/memory.c:50](src/memory.c#L50) (`stack_free` is only called while interrupts are already off) |
 | heap list | `kmalloc` [83](src/memory.c#L83), `kfree` [131](src/memory.c#L131), `kfree_all` [149](src/memory.c#L149), `heap_free_bytes` [163](src/memory.c#L163), `memory_print` [173](src/memory.c#L173) |
 | process table | `process_create` [src/process.c:74](src/process.c#L74), `process_kill` [117](src/process.c#L117), `process_reap` [147](src/process.c#L147), `process_print_table` [199](src/process.c#L199) |
-| scheduler state + switch | `yield` [src/scheduler.c:75](src/scheduler.c#L75), `sleep` [131](src/scheduler.c#L131); the timer path is already off (interrupt gate) |
+| scheduler state + switch | `yield` [src/scheduler.c:54](src/scheduler.c#L54), `sleep` [104](src/scheduler.c#L104); the timer path is already off (interrupt gate) |
 | mailbox | `send` [src/ipc.c:11](src/ipc.c#L11), `receive` [41](src/ipc.c#L41) |
 | serial output (whole lines) | `kprintf` [src/kprintf.c:38](src/kprintf.c#L38) |
 
@@ -1379,20 +1379,20 @@ On a single CPU, "interrupts off" means "nobody else can run". Every function th
 20. **How do you make sure state changes are correct?** All of them go through `process_set_state`, which checks `transition_ok` ([src/process.c:41-67](src/process.c#L41-L67)).
 21. **Walk me through process creation.** Chapter 10.4, [src/process.c:73-108](src/process.c#L73-L108).
 22. **Does `process_create` run the process?** No. It only makes it READY. The scheduler runs it later.
-23. **What happens when a process's function returns?** `process_start` calls `process_exit` ([src/scheduler.c:27](src/scheduler.c#L27)).
+23. **What happens when a process's function returns?** `process_start` calls `process_exit` ([src/scheduler.c:17](src/scheduler.c#L17)).
 24. **Why isn't the stack freed immediately when a process exits itself?** It is still running on that stack. `process_reap` frees it later ([src/process.c:127-132](src/process.c#L127-L132), [146-157](src/process.c#L146-L157)).
 25. **Can you kill pid 0?** No ([src/process.c:116](src/process.c#L116)).
 26. **Which utility functions do you have?** [src/process.c:161-210](src/process.c#L161-L210) (chapter 10.6).
 
 ### Scheduler
-27. **What is your scheduling policy?** Preemptive priority scheduling, with round robin for equal priorities, a time quantum and aging ([src/scheduler.c:1-10](src/scheduler.c#L1-L10)).
-28. **Preemptive or non-preemptive? How?** Preemptive. The timer calls `scheduler_tick`, and when the quantum runs out it calls `resched` ([src/scheduler.c:125-127](src/scheduler.c#L125-L127)).
-29. **How is round robin achieved?** `pick_next` scans from current+1 and switches only on strictly higher priority ([src/scheduler.c:93-105](src/scheduler.c#L93-L105)).
-30. **What is a time quantum? What is yours? Can it be changed?** The maximum ticks a process runs before rescheduling. Default 5 ticks = 50 ms. Change it with `quantum N` ([src/scheduler.c:145-148](src/scheduler.c#L145-L148)).
+27. **What is your scheduling policy?** Preemptive priority scheduling, with round robin for equal priorities, a time quantum and aging ([src/scheduler.c:1](src/scheduler.c#L1)).
+28. **Preemptive or non-preemptive? How?** Preemptive. The timer calls `scheduler_tick`, and when the quantum runs out it calls `resched` ([src/scheduler.c:98-100](src/scheduler.c#L98-L100)).
+29. **How is round robin achieved?** `pick_next` scans from current+1 and switches only on strictly higher priority ([src/scheduler.c:69-81](src/scheduler.c#L69-L81)).
+30. **What is a time quantum? What is yours? Can it be changed?** The maximum ticks a process runs before rescheduling. Default 5 ticks = 50 ms. Change it with `quantum N` ([src/scheduler.c:118-121](src/scheduler.c#L118-L121)).
 31. **What happens if the quantum is too small or too large?** Too small: too many switches (overhead). Too large: poor response, close to FCFS.
-32. **What is starvation? What is aging?** A process waiting forever. Aging raises a waiting process's priority over time ([src/scheduler.c:119-122](src/scheduler.c#L119-L122)).
-33. **Why two priority fields?** `priority` is the base value set by the user. `eff_priority` is the base plus aging, and is what the scheduler compares. It resets to the base when the process is picked ([src/scheduler.c:61](src/scheduler.c#L61)).
-34. **How does `sleep` work?** It stores `wake_tick`, sets SLEEPING and calls resched. The tick handler wakes it ([src/scheduler.c:130-138](src/scheduler.c#L130-L138), [114-116](src/scheduler.c#L114-L116)).
+32. **What is starvation? What is aging?** A process waiting forever. Aging raises a waiting process's priority over time ([src/scheduler.c:93-96](src/scheduler.c#L93-L96)).
+33. **Why two priority fields?** `priority` is the base value set by the user. `eff_priority` is the base plus aging, and is what the scheduler compares. It resets to the base when the process is picked ([src/scheduler.c:41](src/scheduler.c#L41)).
+34. **How does `sleep` work?** It stores `wake_tick`, sets SLEEPING and calls resched. The tick handler wakes it ([src/scheduler.c:103-111](src/scheduler.c#L103-L111), [89-91](src/scheduler.c#L89-L91)).
 35. **How often does the timer fire? How did you set it?** 100 Hz. PIT divisor 1193182/100 = 11931 ([src/timer.c:8-13](src/timer.c#L8-L13)).
 36. **Why send the EOI before `scheduler_tick`?** We may switch away and not return for a long time. Without an EOI the PIC sends no more ticks ([src/timer.c:14-27](src/timer.c#L14-L27)).
 
@@ -1406,17 +1406,17 @@ On a single CPU, "interrupts off" means "nobody else can run". Every function th
 43. **Where is EIP saved?** As the return address pushed by `call context_switch`. On an interrupt, the CPU also pushes the interrupted EIP.
 44. **Why save EFLAGS?** So each process keeps its own interrupt flag. A new process must start with IF = 1 (0x202).
 45. **Why don't you save FPU/SSE registers?** The kernel is compiled with `-mgeneral-regs-only` ([src/Makefile:7](src/Makefile#L7)), so they are never used.
-46. **How does a new process run for the first time?** `context_init_stack` builds a fake frame. `ret` lands in `process_start` ([src/scheduler.c:41-51](src/scheduler.c#L41-L51), [24-28](src/scheduler.c#L24-L28)).
+46. **How does a new process run for the first time?** `context_init_stack` builds a fake frame. `ret` lands in `process_start` ([src/scheduler.c:21-31](src/scheduler.c#L21-L31), [15-18](src/scheduler.c#L15-L18)).
 47. **Why is EFLAGS 0x202 in the fake frame?** IF = 1, so the timer can preempt the new process. Bit 1 is reserved and always 1.
 48. **What if it were 0 instead?** The process would run with interrupts off. The timer could never preempt it, and it would keep the CPU until it slept or blocked.
 49. **Why is there an extra 0 at the top of the fake stack?** It is a fake return address for `process_start`, so the stack looks like a normal call. It is never used, because `process_start` never returns.
-50. **Where does `context_switch` return to?** Into the **new** process: either right after its own earlier `context_switch` call in `resched` ([src/scheduler.c:71](src/scheduler.c#L71)), or into `process_start` if it is new.
+50. **Where does `context_switch` return to?** Into the **new** process: either right after its own earlier `context_switch` call in `resched` ([src/scheduler.c:51](src/scheduler.c#L51)), or into `process_start` if it is new.
 51. **Why must interrupts be off in `resched`?** A tick in the middle could start a second resched while `current_pid` and the stacks disagree. The registers would be saved into the wrong PCB.
-52. **Why is `current_pid` set before `context_switch`?** The new process reads it immediately, in `process_start` and `getpid` ([src/scheduler.c:68](src/scheduler.c#L68)).
+52. **Why is `current_pid` set before `context_switch`?** The new process reads it immediately, in `process_start` and `getpid` ([src/scheduler.c:48](src/scheduler.c#L48)).
 53. **Voluntary switch vs preemption?** Chapter 12.7 table. Same `resched` and `context_switch`. Preemption arrives through the interrupt, with `pusha` and `iret` around it.
 54. **Describe the stack of a preempted process.** Chapter 12.7.
-55. **What does `yield()` do?** It disables interrupts, calls `resched`, then restores interrupts ([src/scheduler.c:74-78](src/scheduler.c#L74-L78)).
-56. **What if `pick_next` returns the same process?** `resched` returns without switching. Only the quantum and eff_priority are reset ([src/scheduler.c:63](src/scheduler.c#L63)).
+55. **What does `yield()` do?** It disables interrupts, calls `resched`, then restores interrupts ([src/scheduler.c:53-57](src/scheduler.c#L53-L57)).
+56. **What if `pick_next` returns the same process?** `resched` returns without switching. Only the quantum and eff_priority are reset ([src/scheduler.c:43](src/scheduler.c#L43)).
 57. **What is the cost of your context switch?** 5 pushes, 2 moves and 5 pops, plus `ret`. There is no TLB flush, because there is no paging.
 
 ### Interrupts
@@ -1469,16 +1469,16 @@ On a single CPU, "interrupts off" means "nobody else can run". Every function th
 | `process_exit` | [src/process.c:140](src/process.c#L140) | kill self |
 | `process_reap` | [src/process.c:146](src/process.c#L146) | free stacks of dead processes |
 | `process_print_table` | [src/process.c:197](src/process.c#L197) | `ps` command |
-| `process_start` | [src/scheduler.c:24](src/scheduler.c#L24) | ⭐ first code of every new process |
-| `context_init_stack` | [src/scheduler.c:41](src/scheduler.c#L41) | ⭐ fake first context |
-| `resched` | [src/scheduler.c:54](src/scheduler.c#L54) | ⭐ pick + switch |
-| `yield` | [src/scheduler.c:74](src/scheduler.c#L74) | ⭐ voluntary switch |
+| `process_start` | [src/scheduler.c:15](src/scheduler.c#L15) | ⭐ first code of every new process |
+| `context_init_stack` | [src/scheduler.c:21](src/scheduler.c#L21) | ⭐ fake first context |
+| `resched` | [src/scheduler.c:34](src/scheduler.c#L34) | ⭐ pick + switch |
+| `yield` | [src/scheduler.c:53](src/scheduler.c#L53) | ⭐ voluntary switch |
 | `context_switch` | [src/context_switch.S:14](src/context_switch.S#L14) | ⭐ save/load registers |
-| `scheduler_init` | [src/scheduler.c:82](src/scheduler.c#L82) | reset scheduler state |
-| `pick_next` | [src/scheduler.c:93](src/scheduler.c#L93) | priority + round robin |
-| `scheduler_tick` | [src/scheduler.c:108](src/scheduler.c#L108) | wake, age, preempt |
-| `sleep` | [src/scheduler.c:130](src/scheduler.c#L130) | SLEEPING for n ticks |
-| `set_time_quantum` | [src/scheduler.c:145](src/scheduler.c#L145) | configurable quantum |
+| `scheduler_init` | [src/scheduler.c:61](src/scheduler.c#L61) | reset scheduler state |
+| `pick_next` | [src/scheduler.c:69](src/scheduler.c#L69) | priority + round robin |
+| `scheduler_tick` | [src/scheduler.c:84](src/scheduler.c#L84) | wake, age, preempt |
+| `sleep` | [src/scheduler.c:103](src/scheduler.c#L103) | SLEEPING for n ticks |
+| `set_time_quantum` | [src/scheduler.c:118](src/scheduler.c#L118) | configurable quantum |
 | `send` / `receive` | [src/ipc.c:10](src/ipc.c#L10) / [40](src/ipc.c#L40) | IPC |
 | `shell_run` | [src/shell.c:187](src/shell.c#L187) | shell main loop |
 | `read_line` | [src/shell.c:16](src/shell.c#L16) | input with yield while idle |
